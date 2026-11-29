@@ -1,0 +1,26 @@
+.perf
+node_modules
+.expo
+.git
+dist
+build
+coverage
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+.vscode
+@"
+
+# Performance and build artifacts
+.perf/
+build/
+coverage/
+*.log
+*.apk
+*.aab
+*.zip
+.vscode/
+tsc-errors.txt
+"@ | Add-Content .gitignore
