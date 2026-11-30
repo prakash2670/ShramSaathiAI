@@ -53,7 +53,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "build": "expo export --platform web",
-    "test": "node scripts/test-demo.cjs"
+    "test": "node scripts/test-demo.cjs && node scripts/test-voice.cjs"
   },
   "private": true
 }

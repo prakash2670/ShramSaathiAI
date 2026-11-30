@@ -280,37 +280,9 @@ export default function DashboardScreen() {
       },
     ]);
 
-    let details = "";
-
-    if (nextApproval) {
-      try {
-        const fields = JSON.parse(nextApproval.arguments);
-
-        details = Object.entries(fields)
-          .filter(
-            ([key, value]) =>
-              key !== "worker_id" &&
-              key !== "job_id" &&
-              key !== "id" &&
-              value !== undefined &&
-              value !== null,
-          )
-          .map(([key, value]) => {
-            const label = key.replace(/_/g, " ");
-
-            const formatted = Array.isArray(value)
-              ? value.join(", ")
-              : String(value);
-
-            return `${label}: ${formatted}`;
-          })
-          .join(". ");
-      } catch {
-        details = "";
-      }
-    }
-
-    const spokenText = [result.text, details].filter(Boolean).join(". ");
+    await cancelRecording();
+    if (!focusedRef.current) return;
+    const spokenText = result.text;
 
     setSpeaking(true);
 
@@ -458,6 +430,8 @@ export default function DashboardScreen() {
 
         setSpeaking(true);
 
+        await cancelRecording();
+        if (!focusedRef.current) return;
         await speakResponse(reply, language);
       } catch (e) {
         stopHandsFree();
@@ -542,6 +516,9 @@ export default function DashboardScreen() {
 
   async function readMessage(text: string) {
     stopHandsFree();
+    const session = voiceSessionRef.current;
+    await cancelRecording();
+    if (!focusedRef.current || session !== voiceSessionRef.current) return;
 
     setSpeaking(true);
 

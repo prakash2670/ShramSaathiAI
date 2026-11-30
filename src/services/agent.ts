@@ -140,7 +140,44 @@ function numberIn(s: string, strict = false) {
   const matches = normalized.match(/-?\d+(?:\.\d+)?/g);
   return matches?.length === 1 ? Number(matches[0]) : undefined;
 }
+function spokenNumbers(text: string) {
+  const vocabulary: Record<string, number> = {
+    one: 1, first: 1, two: 2, second: 2, three: 3, third: 3,
+    four: 4, fourth: 4, five: 5, fifth: 5, six: 6, sixth: 6,
+    seven: 7, seventh: 7, eight: 8, eighth: 8, nine: 9, ninth: 9,
+    ten: 10, tenth: 10, eleven: 11, eleventh: 11, twelve: 12, twelfth: 12,
+    एक: 1, दो: 2, तीन: 3, आठ: 8, पहली: 1, तीसरी: 3,
+    ఒకటి: 1, రెండు: 2, మూడు: 3, ఎనిమిది: 8, మొదటి: 1, మూడో: 3,
+  };
+  return digits(text).toLowerCase().replace(/[\p{L}\p{M}]+/gu, word =>
+    vocabulary[word] === undefined ? word : String(vocabulary[word]))
+    .replace(/(\d+)(?:st|nd|rd|th)\b/g, "$1");
+}
+function parseStartDate(text: string) {
+  const natural = spokenNumbers(text).replace(/[.!।]+$/g, "").trim();
+  const months = [
+    ["january", "जनवरी", "జనవరి"], ["february", "फरवरी", "ఫిబ్రవరి"],
+    ["march", "मार्च", "మార్చి"], ["april", "अप्रैल", "ఏప్రిల్"],
+    ["may", "मई", "మే"], ["june", "जून", "జూన్"],
+    ["july", "जुलाई", "జూలై"], ["august", "अगस्त", "ఆగస్టు"],
+    ["september", "सितंबर", "సెప్టెంబర్"], ["october", "अक्टूबर", "అక్టోబర్"],
+    ["november", "नवंबर", "నవంబర్"], ["december", "दिसंबर", "డిసెంబర్"],
+  ];
+  const match = natural.match(/^(\d{1,2})\s+(?:of\s+)?([^\d]+?)(?:\s+(\d{4}))?$/);
+  if (!match) return natural;
+  const month = months.findIndex(names => names.includes(match[2]));
+  if (month < 0) return natural;
+  return (match[3] ?? getIndiaDate().slice(0, 4)) + "-" + String(month + 1).padStart(2, "0") + "-" + match[1].padStart(2, "0");
+}
 function parseTime(text: string) {
+  const natural = spokenNumbers(text).replace(/[.!।]+$/g, "").trim();
+  const spoken = natural.match(/^(?:(सुबह|दोपहर|शाम|రాత్రి|ఉదయం|మధ్యాహ్నం|సాయంత్రం)\s*)?(\d{1,2})(?::([0-5]\d))?\s*(?:बजे|గంటలకు)?\s*(?:(?:in the )?(morning|afternoon|evening|night)|am|pm)?$/i);
+  if (spoken && /morning|afternoon|evening|night|am|pm|सुबह|दोपहर|शाम|ఉదయం|మధ్యాహ్నం|సాయంత్రం|రాత్రి/i.test(natural)) {
+    const hour = Number(spoken[2]);
+    if (hour < 1 || hour > 12) return undefined;
+    const pm = /afternoon|evening|night|pm|दोपहर|शाम|మధ్యాహ్నం|సాయంత్రం|రాత్రి/i.test(natural);
+    return `${String(hour % 12 + (pm ? 12 : 0)).padStart(2, "0")}:${spoken[3] ?? "00"}`;
+  }
   const m = digits(text)
     .trim()
     .match(/^(\d{1,2}):([0-5]\d)\s*(a\.?\s*m\.?|p\.?\s*m\.?)?$/i);
@@ -325,7 +362,7 @@ export async function sendMessageToAgent(
   const askHousehold = () =>
     ask(
       "household",
-      `Which registered household? ${list}. Say cancel to stop.`,
+      `Which house is this for? ${list}.`,
       `कौन सा पंजीकृत घर? ${list}`,
       `ఏ నమోదైన ఇల్లు? ${list}`,
     );
@@ -436,9 +473,9 @@ export async function sendMessageToAgent(
     else
       return ask(
         "household",
-        "What fictional household name?",
-        "किस काल्पनिक घर का नाम?",
-        "ఏ కల్పిత ఇంటి పేరు?",
+        "Whose house do you work at?",
+        "आप किसके घर काम करते हैं?",
+        "మీరు ఎవరి ఇంట్లో పని చేస్తారు?",
       );
   }
   if (amountKinds.includes(draft.kind) && draft.amount === undefined) {
@@ -456,20 +493,20 @@ export async function sendMessageToAgent(
       if (draft.kind === "job")
         return ask(
           "amount",
-          "What is the monthly salary in rupees? Enter digits.",
+          "How much do you earn every month from this house?",
           "मासिक वेतन कितने रुपये है?",
           "నెల జీతం ఎన్ని రూపాయలు?",
         );
       if (draft.kind === "advance")
         return ask(
           "amount",
-          "How much advance did you receive? Enter rupees in digits.",
+          "How much advance did you receive?",
           "कितना अग्रिम मिला?",
           "ఎంత అడ్వాన్స్ అందింది?",
         );
       return ask(
         "amount",
-        "How much extra did you earn? Enter rupees in digits.",
+        "How much extra did you earn?",
         "कितनी अतिरिक्त कमाई हुई?",
         "ఎంత అదనపు సంపాదన వచ్చింది?",
       );
@@ -495,16 +532,16 @@ export async function sendMessageToAgent(
     if (!draft.time)
       return ask(
         "time",
-        "What start time? Say 08:00 AM or 14:00.",
-        "समय बताएँ, जैसे 08:00 AM या 14:00।",
-        "సమయం చెప్పండి, ఉదా 08:00 AM లేదా 14:00.",
+        "What time do you start working?",
+        "आप कितने बजे काम शुरू करते हैं?",
+        "మీరు ఎన్ని గంటలకు పని మొదలుపెడతారు?",
       );
     if (draft.missing === "tasks" && text && !detectDecision(text))
       draft.tasks = text;
     if (!draft.tasks)
       return ask(
         "tasks",
-        "What work? For example cleaning or cooking.",
+        "What work do you do at this house?",
         "क्या काम? जैसे सफाई।",
         "ఏ పని? ఉదా శుభ్రపరచడం.",
       );
@@ -512,34 +549,34 @@ export async function sendMessageToAgent(
     if (!draft.days?.length)
       return ask(
         "days",
-        "Which days? Say daily, weekdays, or Monday to Friday.",
+        "Which days of the week do you work there?",
         "कौन से दिन? रोज या सोमवार से शुक्रवार।",
         "ఏ రోజులు? ప్రతిరోజు లేదా సోమవారం నుంచి శుక్రవారం.",
       );
     if (draft.missing === "paymentDay") {
-      const day = numberIn(text, true);
+      const day = numberIn(spokenNumbers(text).replace(/(?:of )?(?:every|each) month|हर महीने|ప్రతి నెల/g, "").trim(), true);
       if (day !== undefined && Number.isInteger(day) && day >= 1 && day <= 31)
         draft.paymentDay = day;
     }
     if (draft.paymentDay === undefined)
       return ask(
         "paymentDay",
-        "Which day of each month is salary paid? Enter 1 to 31.",
-        "हर महीने किस तारीख को वेतन मिलता है? 1 से 31।",
-        "ప్రతి నెల ఏ తేదీన జీతం వస్తుంది? 1 నుంచి 31.",
+        "On which day of every month do you receive your salary?",
+        "हर महीने किस तारीख को वेतन मिलता है?",
+        "ప్రతి నెల ఏ తేదీన జీతం వస్తుంది?",
       );
     if (draft.missing === "startDate") {
       const date = ["today", "आज", "ఈరోజు"].includes(normalize(text))
         ? getIndiaDate()
-        : digits(text);
+        : parseStartDate(text);
       if (validDate(date)) draft.startDate = date;
     }
     if (!draft.startDate)
       return ask(
         "startDate",
-        "When does work start? Say today or enter YYYY-MM-DD.",
-        "काम कब शुरू होगा? आज या YYYY-MM-DD बताएँ।",
-        "పని ఎప్పుడు మొదలు? ఈరోజు లేదా YYYY-MM-DD చెప్పండి.",
+        "From which date will you start working?",
+        "आप किस तारीख से काम शुरू करेंगे?",
+        "మీరు ఏ తేదీ నుంచి పని మొదలుపెడతారు?",
       );
   } else if (
     ["attendance", "complete"].includes(draft.kind) &&
@@ -593,9 +630,9 @@ export async function sendMessageToAgent(
   return result(
     words(
       language,
-      "Review all details, then approve or reject. Nothing has been saved yet.",
-      "विवरण देखें, फिर मंजूर या रद्द करें। अभी कुछ नहीं सहेजा गया।",
-      "వివరాలు చూసి ఆమోదించండి లేదా రద్దు చేయండి. ఇంకా ఏమీ సేవ్ కాలేదు.",
+      "Would you like me to save these details?",
+      "क्या मैं ये जानकारी सहेज दूँ?",
+      "ఈ వివరాలను సేవ్ చేయమంటారా?",
     ),
     [approval],
   );

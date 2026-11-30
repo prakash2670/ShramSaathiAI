@@ -1,8 +1,10 @@
 import type { LanguageCode } from "../constants/languages";
 
 let finish: (() => void) | undefined;
+let generation = 0;
 
 export async function stopSpeaking() {
+  generation++;
   const complete = finish;
   finish = undefined;
 
@@ -17,7 +19,10 @@ export async function speakResponse(
   text: string,
   language: LanguageCode,
 ): Promise<void> {
-  await stopSpeaking();
+  const stopped = stopSpeaking();
+  const session = generation;
+  await stopped;
+  if (session !== generation) return;
 
   if (
     typeof window === "undefined" ||
@@ -38,6 +43,7 @@ export async function speakResponse(
     const complete = () => {
       if (completed) return;
       completed = true;
+      utterance.onend = utterance.onerror = null;
 
       if (finish === complete) {
         finish = undefined;
